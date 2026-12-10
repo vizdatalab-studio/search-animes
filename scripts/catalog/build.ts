@@ -119,7 +119,7 @@ async function main() {
   await writeFile("out/tmdb-cache.json", JSON.stringify(newTmdb));
   await writeFile("out/meta.json", JSON.stringify({ availabilityFetchedAt: refreshed ? new Date().toISOString() : meta?.availabilityFetchedAt }));
   await writeFile("out/events.json", JSON.stringify(events, null, 1));
-  console.log(`Catálogo: ${catalog.series.length} séries, ${shows.length} séries SA, ${events.length} novidades.`);
+  console.log(`Catálogo: ${catalog.series.length} séries, ${shows.length} séries SA, ${Object.values(newTmdb).filter((e) => e.where.length > 0).length} com serviço via TMDB, ${catalog.series.filter((x) => x.where.length > 0).length} com onde ver, ${events.length} novidades.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

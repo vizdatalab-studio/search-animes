@@ -66,10 +66,23 @@ async function notifyOne(p: Prefs, events: CatalogEvent[], api: NotifyApi, push:
   }
 }
 
+/** Repete pedidos com erro 5xx/rede (um domínio Pages novo pode dar 522 nos primeiros minutos). */
+export async function fetchWithRetry(url: string, init: RequestInit, f: typeof fetch = fetch, tries = 6, delayMs = 30_000): Promise<Response> {
+  for (let i = 1; ; i++) {
+    try {
+      const res = await f(url, init);
+      if (res.status < 500 || i >= tries) return res;
+    } catch (e) {
+      if (i >= tries) throw e;
+    }
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+}
+
 function httpApi(base: string, token: string): NotifyApi {
   const h = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const req = async (method: string, path: string, body?: unknown) => {
-    const res = await fetch(`${base}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetchWithRetry(`${base}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }, fetch, path === "/admin/prefs" ? 6 : 2, 30_000);
     if (!res.ok) throw new Error(`Worker ${method} ${path}: ${res.status}`);
     return res;
   };
