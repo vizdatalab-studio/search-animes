@@ -16,3 +16,9 @@
 
 ## Nota sobre este ambiente
 A sandbox onde o código foi escrito não alcança a AniList e não tem a chave SA; por isso as sondas correm no GitHub Actions.
+
+## TMDB (fonte extra de "onde assistir", dados JustWatch)
+- Token de leitura v4 (gratuito) em `TMDB_TOKEN` (GitHub Secret). Sem token, a TMDB é simplesmente ignorada.
+- `GET /3/search/tv?query=…` → escolhe resultado de animação japonesa com ano ±1; `GET /3/tv/{id}/watch/providers` → `results.PT` (`flatrate`, `free`, `ads`).
+- Não indica áudio nem legendas: essas opções aparecem como "idioma a confirmar". O link é a página TMDB/JustWatch do título.
+- Atualiza 1 vez por dia, com a Streaming Availability; a cache fica em `tmdb-cache.json`. A app tem de mostrar a atribuição "Dados de onde assistir: JustWatch via TMDB".

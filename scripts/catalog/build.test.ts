@@ -58,3 +58,28 @@ it("leaves out series with nowhere to watch in Portugal", async () => {
   );
   expect(catalog.series).toEqual([]);
 });
+
+it("adds services found only on TMDB, with language to confirm", async () => {
+  const { catalog, tmdbCache } = await buildCatalog(
+    { refreshAvailability: true, previous: null, cachedShows: [], tmdbCache: {} },
+    {
+      fetchAnilist: async () => [ani],
+      fetchAvailability: async () => [],
+      apiKey: "k",
+      tmdbToken: "t",
+      fetchTmdb: async (series) => Object.fromEntries(series.map((s) => [s.id, { tmdbId: 5, where: [{ service: "tmdb:300", serviceName: "Pluto TV", link: "https://tmdb/5", dubPtBr: null, subPt: null }] }])),
+    },
+  );
+  expect(catalog.series).toHaveLength(1);
+  expect(catalog.series[0].where[0]).toMatchObject({ serviceName: "Pluto TV", dubPtBr: null });
+  expect(tmdbCache["10"].tmdbId).toBe(5);
+});
+
+it("keeps the TMDB cache when TMDB fails", async () => {
+  const cache = { "10": { tmdbId: 5, where: [{ service: "tmdb:8", serviceName: "Netflix", link: "https://tmdb/5", dubPtBr: null, subPt: null }] } };
+  const { catalog } = await buildCatalog(
+    { refreshAvailability: true, previous: null, cachedShows: [], tmdbCache: cache },
+    { fetchAnilist: async () => [ani], fetchAvailability: async () => [], tmdbToken: "t", fetchTmdb: async () => { throw new Error("down"); } },
+  );
+  expect(catalog.series[0].where[0].serviceName).toBe("Netflix");
+});
