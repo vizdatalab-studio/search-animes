@@ -1,0 +1,84 @@
+name: Atualizar catálogo e publicar
+on:
+  schedule:
+    - cron: "0 */3 * * *" # de 3 em 3 horas (UTC)
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: "Consultar já a disponibilidade (Streaming Availability e TMDB)"
+        type: boolean
+        default: false
+concurrency: { group: update, cancel-in-progress: false }
+permissions: { contents: read }
+env:
+  PAGES_PROJECT: nextsaga
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      # Estado da execução anterior (catálogo e caches), guardado de forma privada na cache do GitHub.
+      - name: Repor estado anterior
+        uses: actions/cache/restore@v4
+        with:
+          path: prev
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+
+      - name: Montar catálogo
+        run: npm run catalog
+        env:
+          SA_API_KEY: ${{ secrets.SA_API_KEY }}
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          REFRESH_AVAILABILITY: ${{ inputs.refresh && '1' || '0' }}
+
+      - name: Guardar estado
+        run: rm -rf prev && cp -r out prev
+      - uses: actions/cache/save@v4
+        with:
+          path: prev
+          key: state-${{ github.run_id }}
+
+      - name: Preparar Cloudflare (projeto, KV e segredo)
+        id: cf
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          W="npx --yes wrangler@4"
+          $W pages project create "$PAGES_PROJECT" --production-branch main >/dev/null 2>&1 || true
+          find_kv() { $W kv namespace list | jq -r '.[] | select(.title=="nextsaga-prefs") | .id' | head -n1; }
+          id=$(find_kv)
+          if [ -z "$id" ]; then $W kv namespace create nextsaga-prefs >/dev/null; id=$(find_kv); fi
+          sed -i "s/KV_ID_PLACEHOLDER/$id/" app/wrangler.toml
+          printf '%s' "$ADMIN_TOKEN" | $W pages secret put ADMIN_TOKEN --project-name "$PAGES_PROJECT" >/dev/null
+          echo "vapid=$(npx tsx scripts/notify/vapid.ts public)" >> "$GITHUB_OUTPUT"
+
+      - name: Construir a app
+        run: |
+          npm run build -w app
+          cp out/catalog.json app/dist/catalog.json
+        env:
+          VITE_VAPID_PUBLIC_KEY: ${{ steps.cf.outputs.vapid }}
+
+      - name: Publicar no Cloudflare Pages
+        working-directory: app
+        run: npx --yes wrangler@4 pages deploy dist --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Enviar notificações
+        run: npm run notify
+        continue-on-error: true
+        env:
+          WORKER_URL: ${{ vars.SITE_URL || 'https://nextsaga.pages.dev' }}/api
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}

@@ -2,7 +2,7 @@ import type { Prefs } from "../../../shared/types";
 import { TZ } from "../../../shared/config";
 import type { Store } from "./storage";
 
-const WORKER_URL = import.meta.env.VITE_WORKER_URL as string | undefined;
+const WORKER_URL = (import.meta.env.VITE_WORKER_URL as string | undefined) ?? "/api";
 const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
 
 export const pushSupported = () =>

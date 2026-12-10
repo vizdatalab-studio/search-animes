@@ -4,6 +4,7 @@ import type { CatalogEvent, Prefs } from "../../shared/types";
 import { TZ } from "../../shared/config";
 import { groupedMessage, messageFor, type PushMessage } from "../../shared/notify-strings";
 import { inQuietHours, selectFor } from "./select";
+import { vapidFromSecret } from "./vapid";
 
 export interface NotifyApi {
   listPrefs(): Promise<Prefs[]>;
@@ -64,14 +65,15 @@ function httpApi(base: string, token: string): NotifyApi {
 }
 
 async function main() {
-  const { WORKER_URL, ADMIN_TOKEN, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
-  if (!WORKER_URL || !ADMIN_TOKEN || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+  const { WORKER_URL, ADMIN_TOKEN, VAPID_SUBJECT } = process.env;
+  if (!WORKER_URL || !ADMIN_TOKEN) {
     console.warn("Notificações não configuradas (faltam segredos); nada enviado.");
     return;
   }
   const events = JSON.parse(await readFile("out/events.json", "utf8")) as CatalogEvent[];
-  const webpush = (await import("web-push")).default;
-  webpush.setVapidDetails(VAPID_SUBJECT || "https://github.com/vizdatalab-studio/search-animes", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  const webpush = await import("web-push");
+  const vapid = vapidFromSecret(ADMIN_TOKEN);
+  webpush.setVapidDetails(VAPID_SUBJECT || "https://github.com/vizdatalab-studio/search-animes", vapid.publicKey, vapid.privateKey);
   await runNotify(events, httpApi(WORKER_URL, ADMIN_TOKEN), (sub, payload) => webpush.sendNotification(sub as any, payload, { TTL: 86400 }).then(() => {}), new Date(), console.warn);
   console.log(`Notificações processadas para ${events.length} novidades.`);
 }

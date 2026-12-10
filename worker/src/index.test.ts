@@ -72,6 +72,11 @@ describe("worker", () => {
     expect(await (await call("GET", `/admin/pending/${ID}`, undefined, "secret")).json()).toEqual(ev);
   });
 
+  it("also answers under /api (Pages Function on the app's own domain)", async () => {
+    expect((await call("PUT", `/api/prefs/${ID}`, prefs())).status).toBe(204);
+    expect((await call("GET", "/api/admin/prefs", undefined, "secret")).status).toBe(200);
+  });
+
   it("answers CORS preflight for the app origin", async () => {
     const res = await call("OPTIONS", `/prefs/${ID}`);
     expect(res.status).toBe(204);

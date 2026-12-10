@@ -56,6 +56,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[0] === "api") parts.shift(); // quando corre como Pages Function em /api/*
     const c = cors(env, req);
 
     if (req.method === "OPTIONS") return empty(204, c);

@@ -1,0 +1,11 @@
+# Configuração do Cloudflare Pages. O id do KV é preenchido pelo workflow (deploy).
+name = "nextsaga"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "PREFS"
+id = "KV_ID_PLACEHOLDER"
+
+[vars]
+ALLOWED_ORIGIN = ""
