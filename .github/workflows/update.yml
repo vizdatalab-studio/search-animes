@@ -1,0 +1,111 @@
+name: Atualizar catálogo e publicar
+on:
+  schedule:
+    - cron: "17 */3 * * *" # de 3 em 3 horas (fora do minuto 0, que o GitHub atrasa)
+    - cron: "5 7,8 * * *" # fim das horas de silêncio (08:00 em Lisboa, verão e inverno): só envia avisos retidos
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: "Consultar já a disponibilidade (Streaming Availability e TMDB)"
+        type: boolean
+        default: false
+concurrency: { group: update, cancel-in-progress: false }
+permissions: { contents: read }
+env:
+  PAGES_PROJECT: nextsaga
+  WRANGLER_SEND_METRICS: "false"
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      # Endereço real da app (o subdomínio .pages.dev pode ganhar um sufixo se "nextsaga" já existir noutra conta).
+      - name: Preparar Cloudflare (projeto, KV e segredo)
+        id: cf
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ADMIN_TOKEN; do
+            if [ -z "${!s}" ]; then echo "::error::Falta o segredo $s (ver README)"; exit 1; fi
+          done
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          if ! curl -fsS "${auth[@]}" "$api/$PAGES_PROJECT" >/dev/null 2>&1; then
+            npx wrangler pages project create "$PAGES_PROJECT" --production-branch main
+          fi
+          sub=$(curl -fsS "${auth[@]}" "$api/$PAGES_PROJECT" | jq -r '.result.subdomain')
+          if [ -z "$sub" ] || [ "$sub" = "null" ]; then echo "::error::Não foi possível ler o endereço do projeto Pages"; exit 1; fi
+          echo "site=https://$sub" >> "$GITHUB_OUTPUT"
+          kvapi="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces"
+          id=$(curl -fsS "${auth[@]}" "$kvapi?per_page=100" | jq -r '.result[] | select(.title=="nextsaga-prefs") | .id' | head -n1)
+          if [ -z "$id" ]; then
+            id=$(curl -fsS "${auth[@]}" -H "Content-Type: application/json" -d '{"title":"nextsaga-prefs"}' "$kvapi" | jq -r '.result.id')
+          fi
+          sed -i "s/KV_ID_PLACEHOLDER/$id/" app/wrangler.toml
+          printf '%s' "$ADMIN_TOKEN" | npx wrangler pages secret put ADMIN_TOKEN --project-name "$PAGES_PROJECT" >/dev/null
+          echo "vapid=$(npx tsx scripts/notify/vapid.ts public)" >> "$GITHUB_OUTPUT"
+
+      # Estado da execução anterior (catálogo e caches), guardado de forma privada na cache do GitHub.
+      - name: Repor estado anterior
+        uses: actions/cache/restore@v4
+        with:
+          path: prev
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+
+      - name: Só avisos retidos (fim das horas de silêncio)
+        if: github.event.schedule == '5 7,8 * * *'
+        run: mkdir -p out && echo '[]' > out/events.json && npm run notify
+        env:
+          WORKER_URL: ${{ steps.cf.outputs.site }}/api
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+
+      - name: Montar catálogo
+        if: github.event.schedule != '5 7,8 * * *'
+        run: npm run catalog
+        env:
+          SA_API_KEY: ${{ secrets.SA_API_KEY }}
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          REFRESH_AVAILABILITY: ${{ inputs.refresh && '1' || '0' }}
+
+      - name: Construir a app
+        if: github.event.schedule != '5 7,8 * * *'
+        run: |
+          npm run build -w app
+          cp out/catalog.json app/dist/catalog.json
+        env:
+          VITE_VAPID_PUBLIC_KEY: ${{ steps.cf.outputs.vapid }}
+
+      - name: Publicar no Cloudflare Pages
+        if: github.event.schedule != '5 7,8 * * *'
+        working-directory: app
+        run: npx wrangler pages deploy dist --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Enviar notificações
+        if: github.event.schedule != '5 7,8 * * *'
+        run: npm run notify
+        env:
+          WORKER_URL: ${{ steps.cf.outputs.site }}/api
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+
+      # Só depois de publicar e avisar: se algo falhar, a próxima execução volta a detetar as mesmas novidades.
+      - name: Guardar estado
+        if: github.event.schedule != '5 7,8 * * *'
+        run: rm -rf prev && cp -r out prev
+      - uses: actions/cache/save@v4
+        if: github.event.schedule != '5 7,8 * * *'
+        with:
+          path: prev
+          key: state-${{ github.run_id }}
