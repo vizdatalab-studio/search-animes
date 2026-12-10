@@ -38,10 +38,10 @@
 - Create: `scripts/probe/probe-availability.ts`, `scripts/probe/probe-anilist.ts`
 - Create: `docs/superpowers/specs/2026-12-10-catalogo-animes-design.md` (cópia do design) e este plano em `docs/superpowers/plans/`
 
-- [ ] **Step 1:** Katia cria conta RapidAPI e subscreve o plano gratuito da Streaming Availability API; guarda a chave como GitHub Secret `SA_API_KEY`.
+- [ ] **Step 1:** A dona do projeto cria conta RapidAPI e subscreve o plano gratuito da Streaming Availability API; guarda a chave como GitHub Secret `SA_API_KEY`.
 - [ ] **Step 2:** Correr `probe-availability.ts` com `country=pt`, `show_type=series`, `catalogs` de serviços PT, `genres=animation`; registar em `docs/api-notes.md`: limite diário real, tamanho de página, nº de páginas para cobrir anime em PT, formato de `streamingOptions.pt[].audios/subtitles`, `seasonCount`, `episodeCount`, `expiresOn`.
 - [ ] **Step 3:** Correr `probe-anilist.ts` (GraphQL `Page { media(type: ANIME, genre_in: ["Romance"], isAdult: false) }`); registar nº total de páginas e limite por minuto.
-- [ ] **Step 4:** Se o nº de pedidos diários da Streaming Availability exceder o plano gratuito, parar e avisar a Katia antes de continuar.
+- [ ] **Step 4:** Se o nº de pedidos diários da Streaming Availability exceder o plano gratuito, parar e avisar a dona do projeto antes de continuar.
 - [ ] **Step 5:** Commit `chore: scaffold repo and API notes`.
 
 ### Task 1: Tipos e configuração partilhados
@@ -154,6 +154,6 @@ export interface Prefs { id: string; subscription: unknown; favorites: string[];
 
 - [ ] `test.yml`: em cada push, `npm ci && npm test && npm run typecheck`.
 - [ ] `update.yml`: cron `0 */3 * * *`; passo 1 descarrega `catalog.json` e `availability-cache.json` publicados (anterior); passo 2 `npm run catalog` com `refreshAvailability` só na execução das 03:00 UTC; passo 3 `npm run notify`; passo 4 `npm run build -w app` + `wrangler pages deploy`. Secrets: `SA_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ADMIN_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
-- [ ] Katia cria conta Cloudflare gratuita e um token de API; publica-se o Worker (`wrangler deploy`).
+- [ ] A dona do projeto cria conta Cloudflare gratuita e um token de API; publica-se o Worker (`wrangler deploy`).
 - [ ] Executar o workflow manualmente; verificar que o link abre no Android e no iPhone, que instalar no ecrã inicial funciona e que chega uma notificação de teste.
 - [ ] Commit; README com o link da app e os passos de instalação para as três.
