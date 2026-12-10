@@ -36,6 +36,8 @@ export interface Catalog {
   series: Series[];
   /** que fontes de "onde assistir" tinham dados nesta execução */
   sources?: { sa: boolean; tmdb: boolean };
+  /** géneros configurados quando o catálogo foi montado */
+  genres?: string[];
 }
 
 export type EventKind = "dub" | "episode" | "season-announced" | "season-premiere" | "new-series";

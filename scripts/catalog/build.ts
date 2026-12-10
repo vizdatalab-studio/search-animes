@@ -1,9 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import type { Catalog, Series } from "../../shared/types";
-import { COUNTRY, GENRES } from "../../shared/config";
+import { COUNTRY, FULL_GENRES, GENRES, POPULAR_PAGES } from "../../shared/config";
 import type { AniMedia } from "./anilist-types";
-import { fetchAnilist, fetchAnilistByIds } from "./anilist";
+import { fetchAnilistCatalog, fetchAnilistByIds } from "./anilist";
 import { fetchAvailability, toWatchOptions, type SAShow } from "./availability";
 import { groupSeasons } from "./group-seasons";
 import { matchSeries } from "./match";
@@ -79,7 +79,7 @@ export async function buildCatalog(
   }
   series.sort((a, b) => a.title.localeCompare(b.title, "pt"));
   const sources = { sa: shows.length > 0, tmdb: Object.values(tmdbCache).some((e) => e.where.length > 0) };
-  return { catalog: { generatedAt: new Date().toISOString(), country: COUNTRY, series, sources }, shows, tmdbCache, refreshed };
+  return { catalog: { generatedAt: new Date().toISOString(), country: COUNTRY, series, sources, genres: GENRES }, shows, tmdbCache, refreshed };
 }
 
 async function readJson<T>(path: string): Promise<T | null> {
@@ -103,7 +103,7 @@ async function main() {
   const { catalog, shows, tmdbCache: newTmdb, refreshed } = await buildCatalog(
     { refreshAvailability: refresh, previous, cachedShows, tmdbCache },
     {
-      fetchAnilist: (g) => fetchAnilist(g),
+      fetchAnilist: (g) => fetchAnilistCatalog(g.filter((x) => FULL_GENRES.includes(x)), g.filter((x) => !FULL_GENRES.includes(x)), POPULAR_PAGES),
       fetchAnilistByIds: (ids) => fetchAnilistByIds(ids),
       fetchAvailability: (k) => fetchAvailability(k),
       apiKey: process.env.SA_API_KEY,
