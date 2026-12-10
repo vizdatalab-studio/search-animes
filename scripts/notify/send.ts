@@ -1,0 +1,79 @@
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import type { CatalogEvent, Prefs } from "../../shared/types";
+import { TZ } from "../../shared/config";
+import { groupedMessage, messageFor, type PushMessage } from "../../shared/notify-strings";
+import { inQuietHours, selectFor } from "./select";
+
+export interface NotifyApi {
+  listPrefs(): Promise<Prefs[]>;
+  getPending(id: string): Promise<CatalogEvent[]>;
+  putPending(id: string, events: CatalogEvent[]): Promise<void>;
+  deletePrefs(id: string): Promise<void>;
+}
+export type PushFn = (subscription: unknown, payload: string) => Promise<void>;
+
+const GROUP_ABOVE = 3;
+
+/** Envia as novidades a cada telemóvel, retendo-as durante as horas de silêncio. */
+export async function runNotify(events: CatalogEvent[], api: NotifyApi, push: PushFn, now: Date, log: (m: string) => void = () => {}) {
+  for (const p of await api.listPrefs()) {
+    const mine = selectFor(events, p);
+    const pending = await api.getPending(p.id);
+    if (inQuietHours(now, p.quiet, p.tz || TZ)) {
+      if (mine.length) await api.putPending(p.id, [...pending, ...mine]);
+      continue;
+    }
+    const all = [...pending, ...mine];
+    if (all.length === 0) continue;
+    const messages: PushMessage[] = all.length > GROUP_ABOVE ? [groupedMessage(all)] : all.map(messageFor);
+    let expired = false;
+    for (const m of messages) {
+      try {
+        await push(p.subscription, JSON.stringify(m));
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode;
+        if (code === 404 || code === 410) {
+          expired = true;
+          break;
+        }
+        log(`Falha ao enviar para ${p.id}: ${(e as Error).message}`);
+      }
+    }
+    if (expired) {
+      await api.deletePrefs(p.id);
+      continue;
+    }
+    if (pending.length) await api.putPending(p.id, []);
+  }
+}
+
+function httpApi(base: string, token: string): NotifyApi {
+  const h = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const req = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${base}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (!res.ok) throw new Error(`Worker ${method} ${path}: ${res.status}`);
+    return res;
+  };
+  return {
+    listPrefs: async () => (await req("GET", "/admin/prefs")).json() as Promise<Prefs[]>,
+    getPending: async (id) => (await req("GET", `/admin/pending/${id}`)).json() as Promise<CatalogEvent[]>,
+    putPending: async (id, ev) => void (await req("PUT", `/admin/pending/${id}`, ev)),
+    deletePrefs: async (id) => void (await req("DELETE", `/admin/prefs/${id}`)),
+  };
+}
+
+async function main() {
+  const { WORKER_URL, ADMIN_TOKEN, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
+  if (!WORKER_URL || !ADMIN_TOKEN || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+    console.warn("Notificações não configuradas (faltam segredos); nada enviado.");
+    return;
+  }
+  const events = JSON.parse(await readFile("out/events.json", "utf8")) as CatalogEvent[];
+  const webpush = (await import("web-push")).default;
+  webpush.setVapidDetails(VAPID_SUBJECT || "https://github.com/vizdatalab-studio/search-animes", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  await runNotify(events, httpApi(WORKER_URL, ADMIN_TOKEN), (sub, payload) => webpush.sendNotification(sub as any, payload, { TTL: 86400 }).then(() => {}), new Date(), console.warn);
+  console.log(`Notificações processadas para ${events.length} novidades.`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
