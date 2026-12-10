@@ -1,6 +1,6 @@
 # Catálogo de animes de romance: design da primeira versão
 
-Cópia do documento aprovado pela Katia em 2026-12-10 (original: https://claude.ai/artifact/HMXn2aqQQxSaZ4dcfdLsMp).
+Cópia do documento aprovado em 2026-12-10 (original: https://claude.ai/artifact/HMXn2aqQQxSaZ4dcfdLsMp).
 
 ## Objetivo
 Uma app para 3 pessoas em Portugal encontrarem rapidamente animes de romance que podem ver legalmente, e saberem logo onde ver, quantas temporadas e episódios têm, e se há dobragem em português do Brasil ou legendas em português.
