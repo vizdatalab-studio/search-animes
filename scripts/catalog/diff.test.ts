@@ -15,6 +15,17 @@ describe("diffCatalogs", () => {
     expect(diffCatalogs(cat(ser("1")), cat(ser("1"), ser("2")))).toEqual([{ kind: "new-series", seriesId: "2", title: "Anime 2" }]);
   });
 
+  it("não avisa títulos que só entraram porque se acrescentou um género ao catálogo", () => {
+    const prev = { ...cat(ser("1", { genres: ["Romance"] })), genres: ["Romance"] };
+    const next = { ...cat(ser("1", { genres: ["Romance"] }), ser("2", { genres: ["Action"] }), ser("3", { genres: ["Romance", "Action"] })), genres: ["Romance", "Action"] };
+    expect(diffCatalogs(prev, next)).toEqual([{ kind: "new-series", seriesId: "3", title: "Anime 3" }]);
+  });
+
+  it("catálogo antigo sem lista de géneros conta como só Romance", () => {
+    const next = { ...cat(ser("1", { genres: ["Romance"] }), ser("2", { genres: ["Comedy"] })), genres: ["Romance", "Comedy"] };
+    expect(diffCatalogs(cat(ser("1", { genres: ["Romance"] })), next)).toEqual([]);
+  });
+
   it("new-series when a known title arrives at a Portuguese service", () => {
     expect(diffCatalogs(cat(ser("1"), ser("2", { where: [] })), cat(ser("1"), ser("2", { where: [wo({ dubPtBr: true })] })))).toEqual([{ kind: "new-series", seriesId: "2", title: "Anime 2" }]);
   });

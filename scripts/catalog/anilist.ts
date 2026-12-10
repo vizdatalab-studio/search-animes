@@ -27,6 +27,8 @@ const QUERY = `query ($page: Int, $genres: [String]) {
   }
 }`;
 
+const POPULAR = QUERY.replace("sort: ID", "sort: POPULARITY_DESC");
+
 interface Deps {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -39,6 +41,18 @@ export function fetchAnilist(genres: string[], deps: Deps = {}): Promise<AniMedi
   return paged(QUERY, { genres }, deps);
 }
 
+/**
+ * Catálogo: os géneros "completos" vêm todos; os restantes só os mais populares (até maxPages × 50 por género),
+ * para não alongar a atualização (limite de 30 pedidos/min da AniList e minutos do GitHub Actions).
+ */
+export async function fetchAnilistCatalog(full: string[], popular: string[], maxPages: number, deps: Deps = {}): Promise<AniMedia[]> {
+  const out = new Map<number, AniMedia>();
+  if (full.length) for (const m of await paged(QUERY, { genres: full }, deps)) out.set(m.id, m);
+  // genre_in da AniList exige TODOS os géneros dados, por isso cada género é pedido à parte.
+  for (const g of popular) for (const m of await paged(POPULAR, { genres: [g] }, deps, maxPages)) if (!out.has(m.id)) out.set(m.id, m);
+  return [...out.values()];
+}
+
 /** Descarrega animes por id (temporadas em falta). */
 export async function fetchAnilistByIds(ids: number[], deps: Deps = {}): Promise<AniMedia[]> {
   const out: AniMedia[] = [];
@@ -46,7 +60,7 @@ export async function fetchAnilistByIds(ids: number[], deps: Deps = {}): Promise
   return out;
 }
 
-async function paged(query: string, vars: Record<string, unknown>, deps: Deps): Promise<AniMedia[]> {
+async function paged(query: string, vars: Record<string, unknown>, deps: Deps, maxPages = Infinity): Promise<AniMedia[]> {
   const f = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const pause = deps.pauseMs ?? 2100;
@@ -69,7 +83,7 @@ async function paged(query: string, vars: Record<string, unknown>, deps: Deps): 
     retries = 0;
     const body = (await res.json()) as { data: { Page: { pageInfo: { hasNextPage: boolean }; media: AniMedia[] } } };
     all.push(...body.data.Page.media);
-    if (!body.data.Page.pageInfo.hasNextPage) return all;
+    if (!body.data.Page.pageInfo.hasNextPage || page >= maxPages) return all;
     page++;
     await sleep(pause);
   }

@@ -7,6 +7,8 @@ export function diffCatalogs(prev: Catalog | null, next: Catalog): CatalogEvent[
   if (!prev || prev.series.length === 0) return [];
   // Uma fonte que começou agora a dar dados faria parecer novidade tudo o que ela trouxe: não se avisa.
   const sourceArrived = !!next.sources && (!!next.sources.sa && !prev.sources?.sa || !!next.sources.tmdb && !prev.sources?.tmdb);
+  // Catálogos de antes deste campo eram só de Romance.
+  const prevGenres = prev.genres ?? ["Romance"];
   const before = new Map(prev.series.map((s) => [s.id, s]));
   const events: CatalogEvent[] = [];
 
@@ -17,7 +19,9 @@ export function diffCatalogs(prev: Catalog | null, next: Catalog): CatalogEvent[
     if (!p || p.where.length === 0) {
       // "novidade em Portugal": título novo ou que passou a ter onde assistir
       if (available) {
-        if (!sourceArrived) events.push({ kind: "new-series", ...base });
+        // título que só aparece porque se acrescentou um género: não é novidade em Portugal
+        const genreAdded = !p && !s.genres.some((g) => prevGenres.includes(g));
+        if (!sourceArrived && !genreAdded) events.push({ kind: "new-series", ...base });
         continue;
       }
       if (!p) continue;
