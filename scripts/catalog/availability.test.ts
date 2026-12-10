@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toWatchOptions, type SAShow, type SAOption } from "./availability";
+import { toWatchOptions, searchPage, type SAShow, type SAOption } from "./availability";
 
 const opt = (over: Partial<SAOption> = {}): SAOption => ({
   service: { id: "crunchyroll", name: "Crunchyroll" },
@@ -45,5 +45,12 @@ describe("toWatchOptions", () => {
 
   it("converts expiresOn to ISO date", () => {
     expect(toWatchOptions(show([opt({ expiresOn: 1798761600 })]))[0].expiresOn).toBe("2027-01-01");
+  });
+});
+
+describe("searchPage — erros", () => {
+  it("inclui a mensagem do serviço no erro (ex. chave sem subscrição)", async () => {
+    const f = (async () => new Response(JSON.stringify({ message: "You are not subscribed to this API." }), { status: 403 })) as unknown as typeof fetch;
+    await expect(searchPage("k", undefined, f)).rejects.toThrow(/403.*not subscribed/);
   });
 });

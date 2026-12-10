@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { runNotify, type NotifyApi, type PushFn } from "./send";
+import { runNotify, type NotifyApi, type PushFn, fetchWithRetry } from "./send";
 import type { CatalogEvent, Prefs } from "../../shared/types";
 
 const prefs = (id: string, over: Partial<Prefs> = {}): Prefs => ({
@@ -85,5 +85,23 @@ describe("runNotify", () => {
     const { push, sent } = fakePush();
     await runNotify([ev("episode", "other", "3")], api, push, new Date("2026-12-10T12:00:00Z"));
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("fetchWithRetry", () => {
+  it("tenta de novo quando o site responde 5xx (ex. 522 num domínio acabado de criar)", async () => {
+    const codes = [522, 522, 200];
+    let calls = 0;
+    const f = (async () => new Response("x", { status: codes[calls++] })) as unknown as typeof fetch;
+    const res = await fetchWithRetry("https://x/a", {}, f, 3, 0);
+    expect(res.status).toBe(200);
+    expect(calls).toBe(3);
+  });
+  it("não repete erros 4xx", async () => {
+    let calls = 0;
+    const f = (async () => (calls++, new Response("x", { status: 401 }))) as unknown as typeof fetch;
+    const res = await fetchWithRetry("https://x/a", {}, f, 3, 0);
+    expect(res.status).toBe(401);
+    expect(calls).toBe(1);
   });
 });

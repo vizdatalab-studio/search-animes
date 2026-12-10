@@ -37,7 +37,10 @@ export async function searchPage(key: string, cursor?: string, f: typeof fetch =
   });
   if (cursor) q.set("cursor", cursor);
   const res = await f(`https://${HOST}/shows/search/filters?${q}`, { headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": HOST } });
-  if (!res.ok) throw new Error(`Streaming Availability ${res.status}`);
+  if (!res.ok) {
+    const body = (await res.text().catch(() => "")).slice(0, 200);
+    throw new Error(`Streaming Availability ${res.status} ${body}`.trim());
+  }
   return (await res.json()) as SAPage;
 }
 
