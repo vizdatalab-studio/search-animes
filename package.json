@@ -1,0 +1,31 @@
+{
+  "name": "search-animes",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "app",
+    "worker"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck -w app && npm run typecheck -w worker",
+    "catalog": "tsx scripts/catalog/build.ts",
+    "notify": "tsx scripts/notify/send.ts",
+    "probe:anilist": "tsx scripts/probe/probe-anilist.ts",
+    "probe:availability": "tsx scripts/probe/probe-availability.ts",
+    "vapid": "web-push generate-vapid-keys"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/web-push": "^3.6.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
+  }
+}
