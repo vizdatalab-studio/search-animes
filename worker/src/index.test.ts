@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import worker, { type Env, type KV } from "./index";
 
 class MemKV implements KV {
@@ -83,5 +83,46 @@ describe("worker", () => {
     const res = await call("OPTIONS", `/prefs/${ID}`);
     expect(res.status).toBe(204);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://app.example");
+  });
+});
+
+describe("botão de atualizar", () => {
+  const gh: { url: string; init: RequestInit }[] = [];
+  beforeEach(() => {
+    gh.length = 0;
+    env.GH_DISPATCH_TOKEN = "ghtok";
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (gh.push({ url, init }), new Response(null, { status: 204 })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("pede ao GitHub para correr a atualização e guarda a hora", async () => {
+    const res = await call("POST", "/api/refresh");
+    expect(res.status).toBe(202);
+    expect(gh).toHaveLength(1);
+    expect(gh[0].url).toBe("https://api.github.com/repos/vizdatalab-studio/search-animes/actions/workflows/update.yml/dispatches");
+    expect((gh[0].init.headers as Record<string, string>).Authorization).toBe("Bearer ghtok");
+    expect(JSON.parse(gh[0].init.body as string)).toEqual({ ref: "main", inputs: { refresh: "true" } });
+    const st = (await (await call("GET", "/api/refresh")).json()) as { last: string | null; nextAllowed: string | null };
+    expect(st.last).not.toBeNull();
+  });
+
+  it("só deixa 1 pedido a cada 12 horas", async () => {
+    await call("POST", "/api/refresh");
+    const res = await call("POST", "/api/refresh");
+    expect(res.status).toBe(429);
+    expect(gh).toHaveLength(1);
+  });
+
+  it("diz 503 quando o token do GitHub não está configurado", async () => {
+    env.GH_DISPATCH_TOKEN = undefined;
+    expect((await call("POST", "/api/refresh")).status).toBe(503);
+    expect(gh).toHaveLength(0);
+  });
+
+  it("diz 502 e não conta o pedido quando o GitHub recusa", async () => {
+    vi.stubGlobal("fetch", async () => new Response("bad", { status: 401 }));
+    expect((await call("POST", "/api/refresh")).status).toBe(502);
+    const st = (await (await call("GET", "/api/refresh")).json()) as { last: string | null };
+    expect(st.last).toBeNull();
   });
 });

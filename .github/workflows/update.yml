@@ -29,6 +29,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
           for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ADMIN_TOKEN; do
@@ -49,6 +50,10 @@ jobs:
           fi
           sed -i "s/KV_ID_PLACEHOLDER/$id/" app/wrangler.toml
           printf '%s' "$ADMIN_TOKEN" | npx wrangler pages secret put ADMIN_TOKEN --project-name "$PAGES_PROJECT" >/dev/null
+          # Opcional: token do GitHub para o botão "Atualizar catálogo agora" da app
+          if [ -n "$GH_DISPATCH_TOKEN" ]; then
+            printf '%s' "$GH_DISPATCH_TOKEN" | npx wrangler pages secret put GH_DISPATCH_TOKEN --project-name "$PAGES_PROJECT" >/dev/null
+          fi
           echo "vapid=$(npx tsx scripts/notify/vapid.ts public)" >> "$GITHUB_OUTPUT"
 
       # Estado da execução anterior (catálogo e caches), guardado de forma privada na cache do GitHub.

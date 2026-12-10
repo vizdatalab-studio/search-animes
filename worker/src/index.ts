@@ -8,7 +8,11 @@ export interface KV {
   delete(key: string): Promise<void>;
   list(opts: { prefix: string }): Promise<{ keys: { name: string }[] }>;
 }
-export interface Env { PREFS: KV; ADMIN_TOKEN: string; ALLOWED_ORIGIN: string }
+export interface Env { PREFS: KV; ADMIN_TOKEN: string; ALLOWED_ORIGIN: string; GH_DISPATCH_TOKEN?: string }
+
+const DISPATCH_URL = "https://api.github.com/repos/vizdatalab-studio/search-animes/actions/workflows/update.yml/dispatches";
+const REFRESH_EVERY_MS = 12 * 3600_000; // limita os minutos gastos no GitHub Actions
+const REFRESH_KEY = "refresh:last";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -49,12 +53,12 @@ function validPrefs(p: any, id: string): p is Prefs {
 function cors(env: Env, req: Request): Record<string, string> {
   const origin = req.headers.get("Origin");
   return origin && origin === env.ALLOWED_ORIGIN
-    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", Vary: "Origin" }
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", Vary: "Origin" }
     : {};
 }
 
-const json = (data: unknown, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json", ...headers } });
+const json = (data: unknown, headers: Record<string, string> = {}, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...headers } });
 const empty = (status: number, headers: Record<string, string> = {}) => new Response(null, { status, headers });
 
 function authorized(req: Request, env: Env): boolean {
@@ -84,6 +88,23 @@ export default {
     if (req.method === "OPTIONS") return empty(204, c);
 
     // Rotas públicas (a app no telemóvel)
+    if (parts[0] === "refresh" && parts.length === 1) {
+      const last = await env.PREFS.get(REFRESH_KEY);
+      const nextAllowed = last ? new Date(Date.parse(last) + REFRESH_EVERY_MS).toISOString() : null;
+      if (req.method === "GET") return json({ last, nextAllowed, enabled: !!env.GH_DISPATCH_TOKEN }, c);
+      if (req.method !== "POST") return empty(405, c);
+      if (!env.GH_DISPATCH_TOKEN) return empty(503, c);
+      if (nextAllowed && Date.now() < Date.parse(nextAllowed)) return json({ last, nextAllowed }, c, 429);
+      const gh = await fetch(DISPATCH_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "nextsaga", "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: "main", inputs: { refresh: "true" } }),
+      });
+      if (gh.status !== 204) return empty(502, c);
+      const now = new Date().toISOString();
+      await env.PREFS.put(REFRESH_KEY, now);
+      return json({ last: now, nextAllowed: new Date(Date.now() + REFRESH_EVERY_MS).toISOString() }, c, 202);
+    }
     if (parts[0] === "prefs" && parts.length === 2) {
       const id = parts[1];
       if (!UUID.test(id)) return empty(400, c);

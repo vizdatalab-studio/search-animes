@@ -4,6 +4,7 @@ import { EVENT_KINDS } from "../../../shared/config";
 import { disableNotifications, enableNotifications, isIos, isStandalone, pushSupported, syncPrefs } from "../lib/push";
 import type { Settings as S, Store, Theme } from "../lib/storage";
 import { t } from "../strings";
+import { refreshMessage, requestRefresh } from "../lib/refresh";
 import { Bell } from "./icons";
 
 interface Props { store: Store; settings: S; onChange: (s: S) => void }
@@ -15,6 +16,13 @@ export function Settings({ store, settings, onChange }: Props) {
     store.saveSettings(s);
     onChange(s);
     syncPrefs(store).catch(() => setMsg(t.notifError));
+  };
+  const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    setRefreshMsg(refreshMessage(await requestRefresh()));
+    setRefreshing(false);
   };
   const iosNeedsInstall = isIos() && !isStandalone();
 
@@ -35,6 +43,13 @@ export function Settings({ store, settings, onChange }: Props) {
   const themes: [Theme, string][] = [["escuro", t.themeDark], ["claro", t.themeLight], ["auto", t.themeAuto]];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <section className="panel">
+        <h2>Catálogo</h2>
+        <p>Procura títulos novos, episódios e dublagens, e envia os avisos. Pode ser pedido 1 vez a cada 12 horas.</p>
+        <button className="btn primary" disabled={refreshing} onClick={refresh}>{refreshing ? "Pedindo…" : "Atualizar catálogo agora"}</button>
+        {refreshMsg && <p role="status">{refreshMsg}</p>}
+      </section>
+
       <section className="panel">
         <h2>{t.appearance}</h2>
         <div className="btnrow">
