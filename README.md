@@ -15,6 +15,7 @@ App instalável (PWA) para saber **onde assistir animes em Portugal**, com tempo
 | `CLOUDFLARE_API_TOKEN` | Token Cloudflare com permissões *Cloudflare Pages: Edit* e *Workers KV Storage: Edit* |
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID da Cloudflare |
 | `ADMIN_TOKEN` | Texto aleatório comprido (ex. 40+ caracteres). Protege o serviço e gera as chaves das notificações; **não mudar depois** ou as notificações têm de ser religadas |
+| `GH_DISPATCH_TOKEN` | Opcional, para o botão "Atualizar catálogo agora" da app. Token *fine-grained* do GitHub só para este repositório, com a permissão **Actions: Read and write**. Depois de o pôr, correr a atualização 1 vez à mão. O botão só pode ser usado 1 vez a cada 12 horas |
 
 O endereço real da app aparece no fim de cada execução do workflow (passo "Publicar no Cloudflare Pages").
 
