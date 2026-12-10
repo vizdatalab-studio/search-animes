@@ -36,7 +36,23 @@ export async function syncPrefs(store: Store): Promise<void> {
     quiet: s.quiet,
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone || TZ,
   };
-  await fetch(`${WORKER_URL}/prefs/${body.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(`${WORKER_URL}/prefs/${body.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`prefs ${res.status}`);
+}
+
+/** Ao abrir a app: se as notificações estão ligadas, garante a subscrição (pode ter sido renovada ou apagada) e reenvia. */
+export async function resumeNotifications(store: Store): Promise<boolean> {
+  if (!pushSupported() || !store.settings().notifications) return true;
+  try {
+    if (Notification.permission !== "granted") return false;
+    const reg = await navigator.serviceWorker.ready;
+    if (!(await reg.pushManager.getSubscription()))
+      await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID!) as BufferSource });
+    await syncPrefs(store);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export type EnableResult = "ok" | "denied" | "unsupported" | "error";

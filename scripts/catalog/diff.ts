@@ -5,6 +5,8 @@ const hasDub = (s: Series) => s.where.some((w) => w.dubPtBr === true);
 /** Novidades entre o catálogo anterior e o novo. Sem catálogo anterior (ou vazio) não há novidades. */
 export function diffCatalogs(prev: Catalog | null, next: Catalog): CatalogEvent[] {
   if (!prev || prev.series.length === 0) return [];
+  // Uma fonte que começou agora a dar dados faria parecer novidade tudo o que ela trouxe: não se avisa.
+  const sourceArrived = !!next.sources && (!!next.sources.sa && !prev.sources?.sa || !!next.sources.tmdb && !prev.sources?.tmdb);
   const before = new Map(prev.series.map((s) => [s.id, s]));
   const events: CatalogEvent[] = [];
 
@@ -15,13 +17,13 @@ export function diffCatalogs(prev: Catalog | null, next: Catalog): CatalogEvent[
     if (!p || p.where.length === 0) {
       // "novidade em Portugal": título novo ou que passou a ter onde assistir
       if (available) {
-        events.push({ kind: "new-series", ...base });
+        if (!sourceArrived) events.push({ kind: "new-series", ...base });
         continue;
       }
       if (!p) continue;
     }
 
-    if (!hasDub(p) && hasDub(s)) {
+    if (!sourceArrived && !hasDub(p) && hasDub(s)) {
       const services = s.where.filter((w) => w.dubPtBr === true).map((w) => w.serviceName);
       events.push({ kind: "dub", ...base, detail: services.join(", ") });
     }

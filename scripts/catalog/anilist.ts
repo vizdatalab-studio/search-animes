@@ -1,9 +1,6 @@
 import type { AniMedia } from "./anilist-types";
 
-const QUERY = `query ($page: Int, $genres: [String]) {
-  Page(page: $page, perPage: 50) {
-    pageInfo { hasNextPage }
-    media(type: ANIME, genre_in: $genres, isAdult: false, sort: ID) {
+const FIELDS = `
       id
       title { romaji english native }
       synonyms
@@ -12,7 +9,20 @@ const QUERY = `query ($page: Int, $genres: [String]) {
       coverImage { large extraLarge }
       genres
       nextAiringEpisode { episode airingAt }
-      relations { edges { relationType node { id type format status startDate { year month day } } } }
+      relations { edges { relationType node { id type format status startDate { year month day } } } }`;
+
+const BY_IDS = `query ($page: Int, $ids: [Int]) {
+  Page(page: $page, perPage: 50) {
+    pageInfo { hasNextPage }
+    media(type: ANIME, id_in: $ids, isAdult: false) {${FIELDS}
+    }
+  }
+}`;
+
+const QUERY = `query ($page: Int, $genres: [String]) {
+  Page(page: $page, perPage: 50) {
+    pageInfo { hasNextPage }
+    media(type: ANIME, genre_in: $genres, isAdult: false, sort: ID) {${FIELDS}
     }
   }
 }`;
@@ -25,7 +35,18 @@ interface Deps {
 }
 
 /** Descarrega todos os animes (não adultos) dos géneros dados. */
-export async function fetchAnilist(genres: string[], deps: Deps = {}): Promise<AniMedia[]> {
+export function fetchAnilist(genres: string[], deps: Deps = {}): Promise<AniMedia[]> {
+  return paged(QUERY, { genres }, deps);
+}
+
+/** Descarrega animes por id (temporadas em falta). */
+export async function fetchAnilistByIds(ids: number[], deps: Deps = {}): Promise<AniMedia[]> {
+  const out: AniMedia[] = [];
+  for (let i = 0; i < ids.length; i += 50) out.push(...(await paged(BY_IDS, { ids: ids.slice(i, i + 50) }, deps)));
+  return out;
+}
+
+async function paged(query: string, vars: Record<string, unknown>, deps: Deps): Promise<AniMedia[]> {
   const f = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const pause = deps.pauseMs ?? 2100;
@@ -36,7 +57,7 @@ export async function fetchAnilist(genres: string[], deps: Deps = {}): Promise<A
     const res = await f("https://graphql.anilist.co", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ query: QUERY, variables: { page, genres } }),
+      body: JSON.stringify({ query, variables: { page, ...vars } }),
     });
     if (res.status === 429 || res.status >= 500) {
       if (++retries > 5) throw new Error(`AniList falhou (${res.status}) na página ${page}`);

@@ -84,3 +84,34 @@ it("keeps the TMDB cache when TMDB fails", async () => {
   );
   expect(catalog.series[0].where[0].serviceName).toBe("Netflix");
 });
+
+it("treats an empty availability cache as missing and fetches", async () => {
+  let called = false;
+  await buildCatalog(
+    { refreshAvailability: false, previous: null, cachedShows: [] },
+    { fetchAnilist: async () => [ani], fetchAvailability: async () => ((called = true), [cached]), apiKey: "k" },
+  );
+  expect(called).toBe(true);
+});
+
+it("records which sources returned data", async () => {
+  const { catalog } = await buildCatalog(
+    { refreshAvailability: false, previous: null, cachedShows: [cached] },
+    { fetchAnilist: async () => [ani], fetchAvailability: async () => [] },
+  );
+  expect(catalog.sources).toEqual({ sa: true, tmdb: false });
+});
+
+it("fetches sequels missing from the genre list so seasons stay together", async () => {
+  const s1: AniMedia = { ...ani, id: 1, relations: { edges: [{ relationType: "SEQUEL", node: { id: 2, type: "ANIME", format: "TV", status: "FINISHED" } }] } };
+  const s3: AniMedia = { ...ani, id: 3, startDate: { year: 2023, month: 1, day: 1 }, relations: { edges: [{ relationType: "PREQUEL", node: { id: 2, type: "ANIME", format: "TV", status: "FINISHED" } }] } };
+  const s2: AniMedia = { ...ani, id: 2, genres: ["Comedy"], startDate: { year: 2022, month: 1, day: 1 }, relations: { edges: [{ relationType: "PREQUEL", node: { id: 1, type: "ANIME", format: "TV", status: "FINISHED" } }, { relationType: "SEQUEL", node: { id: 3, type: "ANIME", format: "TV", status: "FINISHED" } }] } };
+  const asked: number[][] = [];
+  const { catalog } = await buildCatalog(
+    { refreshAvailability: false, previous: null, cachedShows: [cached] },
+    { fetchAnilist: async () => [s1, s3], fetchAnilistByIds: async (ids) => (asked.push(ids), [s2]), fetchAvailability: async () => [] },
+  );
+  expect(asked).toEqual([[2]]);
+  expect(catalog.series).toHaveLength(1);
+  expect(catalog.series[0].seasons).toBe(3);
+});

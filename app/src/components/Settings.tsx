@@ -14,7 +14,7 @@ export function Settings({ store, settings, onChange }: Props) {
   const save = (s: S) => {
     store.saveSettings(s);
     onChange(s);
-    void syncPrefs(store);
+    syncPrefs(store).catch(() => setMsg(t.notifError));
   };
   const iosNeedsInstall = isIos() && !isStandalone();
 

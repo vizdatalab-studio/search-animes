@@ -19,19 +19,31 @@ const GROUP_ABOVE = 3;
 /** Envia as novidades a cada telemóvel, retendo-as durante as horas de silêncio. */
 export async function runNotify(events: CatalogEvent[], api: NotifyApi, push: PushFn, now: Date, log: (m: string) => void = () => {}) {
   for (const p of await api.listPrefs()) {
+    try {
+      await notifyOne(p, events, api, push, now, log);
+    } catch (e) {
+      log(`Erro ao processar ${p.id}: ${(e as Error).message}`);
+    }
+  }
+}
+
+async function notifyOne(p: Prefs, events: CatalogEvent[], api: NotifyApi, push: PushFn, now: Date, log: (m: string) => void) {
+  {
     const mine = selectFor(events, p);
     const pending = await api.getPending(p.id);
     if (inQuietHours(now, p.quiet, p.tz || TZ)) {
       if (mine.length) await api.putPending(p.id, [...pending, ...mine]);
-      continue;
+      return;
     }
     const all = [...pending, ...mine];
-    if (all.length === 0) continue;
+    if (all.length === 0) return;
     const messages: PushMessage[] = all.length > GROUP_ABOVE ? [groupedMessage(all)] : all.map(messageFor);
     let expired = false;
+    let delivered = 0;
     for (const m of messages) {
       try {
         await push(p.subscription, JSON.stringify(m));
+        delivered++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
         if (code === 404 || code === 410) {
@@ -43,7 +55,12 @@ export async function runNotify(events: CatalogEvent[], api: NotifyApi, push: Pu
     }
     if (expired) {
       await api.deletePrefs(p.id);
-      continue;
+      return;
+    }
+    if (delivered === 0) {
+      // nada chegou (ex. serviço de push em baixo): guarda tudo para a próxima execução
+      if (mine.length) await api.putPending(p.id, all);
+      return;
     }
     if (pending.length) await api.putPending(p.id, []);
   }

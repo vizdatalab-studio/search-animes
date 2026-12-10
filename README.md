@@ -16,7 +16,7 @@ App instalável (PWA) para saber **onde assistir animes em Portugal**, com tempo
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID da Cloudflare |
 | `ADMIN_TOKEN` | Texto aleatório comprido (ex. 40+ caracteres). Protege o serviço e gera as chaves das notificações; **não mudar depois** ou as notificações têm de ser religadas |
 
-Variável opcional `SITE_URL` (se o endereço da app não for `https://nextsaga.pages.dev`).
+O endereço real da app aparece no fim de cada execução do workflow (passo "Publicar no Cloudflare Pages"). Nota: o GitHub desliga agendamentos de repositórios sem commits durante 60 dias; se isso acontecer, basta reativar em Actions.
 
 ## Instalar no telemóvel
 - **Android (Chrome):** abrir o link → menu ⋮ → *Instalar app*.

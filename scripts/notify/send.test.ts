@@ -65,6 +65,21 @@ describe("runNotify", () => {
     expect(sent.map((s) => s.to)).toEqual(["https://push/b"]);
   });
 
+  it("keeps the queue when every send fails", async () => {
+    const { api, pending } = fakeApi([prefs("a")]);
+    pending.set("a", [ev("new-series", "1")]);
+    const { push } = fakePush({ "https://push/a": 502 });
+    await runNotify([], api, push, new Date("2026-12-10T12:00:00Z"));
+    expect(pending.get("a")).toHaveLength(1);
+  });
+
+  it("one broken record does not stop the others", async () => {
+    const { api } = fakeApi([prefs("a", { tz: "Foo/Bar" }), prefs("b")]);
+    const { push, sent } = fakePush();
+    await runNotify([ev("new-series", "1")], api, push, new Date("2026-12-10T12:00:00Z"));
+    expect(sent.map((s) => s.to)).toEqual(["https://push/b"]);
+  });
+
   it("does nothing for people with no matching events", async () => {
     const { api } = fakeApi([prefs("a")]);
     const { push, sent } = fakePush();

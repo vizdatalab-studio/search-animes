@@ -23,6 +23,12 @@ describe("diffCatalogs", () => {
     expect(diffCatalogs(cat(ser("1")), cat(ser("1"), ser("2", { where: [] })))).toEqual([]);
   });
 
+  it("no new-series or dub flood when a data source starts returning data", () => {
+    const prev = { ...cat(ser("1", { where: [] }), ser("2", { where: [wo({ dubPtBr: null })] })), sources: { sa: false, tmdb: true } };
+    const next = { ...cat(ser("1"), ser("2", { where: [wo({ dubPtBr: true })] })), sources: { sa: true, tmdb: true } };
+    expect(diffCatalogs(prev, next)).toEqual([]);
+  });
+
   it("dub", () => {
     const prev = cat(ser("1", { where: [wo({ dubPtBr: null })] }));
     const next = cat(ser("1", { where: [wo({ dubPtBr: true })] }));

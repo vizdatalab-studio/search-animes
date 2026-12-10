@@ -3,7 +3,7 @@ import type { Catalog } from "../../shared/types";
 import { GENRES } from "../../shared/config";
 import { defaultFilters, filterSeries, genreTabs, serviceNames, type Filters as F } from "./lib/filter";
 import { createStore } from "./lib/storage";
-import { syncPrefs } from "./lib/push";
+import { resumeNotifications, syncPrefs } from "./lib/push";
 import { gl, t } from "./strings";
 import { AnimeCard } from "./components/AnimeCard";
 import { Detail } from "./components/Detail";
@@ -37,6 +37,7 @@ export default function App() {
       .catch(() => setError(true));
   };
   useEffect(load, []);
+  useEffect(() => void resumeNotifications(store), []);
 
   useEffect(() => {
     const mq = matchMedia("(prefers-color-scheme: light)");
@@ -85,7 +86,7 @@ export default function App() {
   const toggleFav = (id: string) => {
     store.toggleFav(id);
     setMarks(store.marks());
-    void syncPrefs(store);
+    syncPrefs(store).catch(() => {});
   };
   const toggleSeen = (id: string) => {
     store.toggleSeen(id);

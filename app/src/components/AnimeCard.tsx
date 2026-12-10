@@ -5,7 +5,8 @@ import { Check, Heart } from "./icons";
 export function langFlags(s: Series) {
   const dub = s.where.some((w) => w.dubPtBr === true);
   const sub = s.where.some((w) => w.subPt === true);
-  return { dub, sub, unknown: s.where.length > 0 && !dub && !sub };
+  const anyUnknown = s.where.some((w) => w.dubPtBr === null || w.subPt === null);
+  return { dub, sub, unknown: anyUnknown && !dub && !sub };
 }
 
 export function metaLine(s: Series) {

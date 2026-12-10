@@ -34,6 +34,8 @@ export interface Catalog {
   generatedAt: string;
   country: "pt";
   series: Series[];
+  /** que fontes de "onde assistir" tinham dados nesta execução */
+  sources?: { sa: boolean; tmdb: boolean };
 }
 
 export type EventKind = "dub" | "episode" | "season-announced" | "season-premiere" | "new-series";

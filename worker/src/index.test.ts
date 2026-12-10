@@ -12,7 +12,7 @@ class MemKV implements KV {
 const ID = "123e4567-e89b-42d3-a456-426614174000";
 const prefs = (id = ID) => ({
   id,
-  subscription: { endpoint: "https://push.example/abc", keys: { p256dh: "x", auth: "y" } },
+  subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "x", auth: "y" } },
   favorites: ["101921"],
   types: { dub: true, episode: true, "season-announced": true, "season-premiere": true, "new-series": false },
   quiet: { start: "23:00", end: "08:00" },
@@ -45,6 +45,8 @@ describe("worker", () => {
     expect((await call("PUT", `/prefs/${ID}`, { ...prefs(), quiet: { start: "25:99", end: "08:00" } })).status).toBe(400);
     expect((await call("PUT", `/prefs/${ID}`, { ...prefs(), id: "other" })).status).toBe(400);
     expect((await call("PUT", `/prefs/not-a-uuid`, prefs("not-a-uuid"))).status).toBe(400);
+    expect((await call("PUT", `/prefs/${ID}`, { ...prefs(), tz: "Foo/Bar" })).status).toBe(400);
+    expect((await call("PUT", `/prefs/${ID}`, { ...prefs(), subscription: { endpoint: "https://evil.example/x", keys: {} } })).status).toBe(400);
   });
 
   it("limits the number of phones to 20", async () => {

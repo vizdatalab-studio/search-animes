@@ -12,15 +12,37 @@ export interface Env { PREFS: KV; ADMIN_TOKEN: string; ALLOWED_ORIGIN: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+// Só serviços de push reais dos browsers (Chrome/Android, Firefox, Safari/iPhone, Edge).
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /\.notify\.windows\.com$/, /^android\.googleapis\.com$/];
+
+function validTz(tz: unknown): boolean {
+  if (typeof tz !== "string" || tz.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function validEndpoint(e: unknown): boolean {
+  if (typeof e !== "string" || e.length > 1000) return false;
+  try {
+    const u = new URL(e);
+    return u.protocol === "https:" && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
 
 function validPrefs(p: any, id: string): p is Prefs {
   if (!p || typeof p !== "object" || p.id !== id) return false;
   const sub = p.subscription;
-  if (!sub || typeof sub.endpoint !== "string" || !sub.endpoint.startsWith("https://") || typeof sub.keys !== "object") return false;
+  if (!sub || !validEndpoint(sub.endpoint) || typeof sub.keys !== "object") return false;
   if (!Array.isArray(p.favorites) || p.favorites.length > 2000 || !p.favorites.every((f: unknown) => typeof f === "string" && f.length < 40)) return false;
   if (!p.types || !EVENT_KINDS.every((k: EventKind) => typeof p.types[k] === "boolean")) return false;
   if (!p.quiet || !HHMM.test(p.quiet.start) || !HHMM.test(p.quiet.end)) return false;
-  if (typeof p.tz !== "string" || p.tz.length > 64) return false;
+  if (!validTz(p.tz)) return false;
   return JSON.stringify(p).length < 64_000;
 }
 

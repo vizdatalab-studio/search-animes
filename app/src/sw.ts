@@ -14,8 +14,11 @@ self.addEventListener("fetch", (event) => {
       const cache = await caches.open("catalog");
       try {
         const res = await fetch(event.request, { cache: "no-cache" });
-        if (res.ok) await cache.put("/catalog.json", res.clone());
-        return res;
+        if (res.ok) {
+          await cache.put("/catalog.json", res.clone());
+          return res;
+        }
+        return (await cache.match("/catalog.json")) ?? res;
       } catch {
         return (await cache.match("/catalog.json")) ?? Response.error();
       }
@@ -48,12 +51,23 @@ self.addEventListener("notificationclick", (event) => {
       const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const open = all.find((c) => c.url.startsWith(self.location.origin));
       if (open) {
-        await open.navigate(target);
-        return open.focus();
+        try {
+          await open.navigate(target);
+          return open.focus();
+        } catch {
+          // janela não controlada: abre uma nova
+        }
       }
       return self.clients.openWindow(target);
     })(),
   );
+});
+
+// O browser renovou a subscrição: volta a subscrever com a mesma chave; a app reenvia-a ao serviço quando abrir.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const e = event as Event & { oldSubscription?: PushSubscription; waitUntil(p: Promise<unknown>): void };
+  const key = e.oldSubscription?.options.applicationServerKey;
+  if (key) e.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
 });
 
 self.addEventListener("install", () => void self.skipWaiting());
