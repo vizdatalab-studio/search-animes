@@ -1,7 +1,5 @@
 name: Testes
-on:
-  push:
-  pull_request:
+on: workflow_dispatch # só à mão, para não gastar minutos do Actions
 jobs:
   test:
     runs-on: ubuntu-latest
