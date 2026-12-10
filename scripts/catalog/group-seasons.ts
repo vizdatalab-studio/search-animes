@@ -3,8 +3,24 @@ import type { AniMedia } from "./anilist-types";
 
 const SEASON_FORMATS = new Set(["TV", "TV_SHORT", "ONA"]);
 const isSeasonFormat = (f: string | null | undefined) => !!f && SEASON_FORMATS.has(f);
+/** Minutos por episódio abaixo dos quais um TV_SHORT/ONA é tratado como extra (ex. "Date Movie" de 3 min). */
+const SHORT_EPISODE_MINUTES = 10;
+const isSeason = (m: AniMedia) =>
+  m.format === "TV" || (isSeasonFormat(m.format) && (m.duration ?? SHORT_EPISODE_MINUTES) >= SHORT_EPISODE_MINUTES);
 
 type Base = Omit<Series, "where">;
+
+/** Episódios a partir dos quais uma "side story" conta como temporada (ex. Horimiya: The Missing Pieces). */
+const FULL_SEASON_EPISODES = 6;
+
+function linksSeasons(rel: string, a: AniMedia, b: AniMedia): boolean {
+  if (rel === "SEQUEL" || rel === "PREQUEL") return true;
+  if (rel === "SIDE_STORY" || rel === "PARENT") {
+    const side = rel === "SIDE_STORY" ? b : a;
+    return (side.episodes ?? 0) >= FULL_SEASON_EPISODES;
+  }
+  return false;
+}
 
 function dateStr(d?: { year: number | null; month: number | null; day: number | null }): string | undefined {
   if (!d?.year) return undefined;
@@ -19,7 +35,7 @@ function sortKey(m: AniMedia): string {
 /** Agrupa temporadas AniList (TV/TV_SHORT/ONA ligadas por SEQUEL/PREQUEL) numa série. */
 export function groupSeasons(media: AniMedia[]): Base[] {
   const byId = new Map<number, AniMedia>();
-  for (const m of media) if (isSeasonFormat(m.format)) byId.set(m.id, m);
+  for (const m of media) if (isSeason(m)) byId.set(m.id, m);
 
   // union-find
   const parent = new Map<number, number>();
@@ -32,7 +48,7 @@ export function groupSeasons(media: AniMedia[]): Base[] {
   for (const id of byId.keys()) parent.set(id, id);
   for (const m of byId.values())
     for (const e of m.relations?.edges ?? [])
-      if ((e.relationType === "SEQUEL" || e.relationType === "PREQUEL") && byId.has(e.node.id)) parent.set(find(m.id), find(e.node.id));
+      if (byId.has(e.node.id) && linksSeasons(e.relationType, m, byId.get(e.node.id)!)) parent.set(find(m.id), find(e.node.id));
 
   const groups = new Map<number, AniMedia[]>();
   for (const id of byId.keys()) {
@@ -47,7 +63,7 @@ export function groupSeasons(media: AniMedia[]): Base[] {
     const released = members.filter((m) => m.status !== "NOT_YET_RELEASED");
     if (released.length === 0) continue;
     const memberIds = new Set(members.map((m) => m.id));
-    const root = released[0];
+    const root = released.find((m) => m.format === "TV") ?? released[0];
     const latest = released[released.length - 1];
 
     let episodes: number | null = null;
@@ -63,7 +79,7 @@ export function groupSeasons(media: AniMedia[]): Base[] {
     else
       for (const m of released)
         for (const e of m.relations?.edges ?? [])
-          if (e.relationType === "SEQUEL" && !memberIds.has(e.node.id) && e.node.type !== "MANGA" && isSeasonFormat(e.node.format) && e.node.status === "NOT_YET_RELEASED")
+          if (e.relationType === "SEQUEL" && !memberIds.has(e.node.id) && e.node.type !== "MANGA" && (e.node.format == null || isSeasonFormat(e.node.format)) && e.node.status === "NOT_YET_RELEASED")
             upcomingSeason ??= { anilistId: e.node.id, startDate: dateStr(e.node.startDate) };
 
     const title = root.title.english || root.title.romaji || root.title.native || String(root.id);

@@ -72,6 +72,32 @@ describe("groupSeasons", () => {
     expect(out[0].episodes).toBe(17);
   });
 
+  it("merges a full-length side-story season (Horimiya: The Missing Pieces)", () => {
+    const s1 = media(1, {}, [["SIDE_STORY", 2]]);
+    const s2 = media(2, { episodes: 13 }, [["PARENT", 1]]);
+    const out = groupSeasons([s1, s2]);
+    expect(out).toHaveLength(1);
+    expect(out[0].seasons).toBe(2);
+  });
+
+  it("keeps short side stories out of the season count", () => {
+    const s1 = media(1, {}, [["SIDE_STORY", 2]]);
+    const s2 = media(2, { format: "ONA", episodes: 1 }, [["PARENT", 1]]);
+    const out = groupSeasons([s1, s2]);
+    expect(out.find((x) => x.id === "1")?.seasons).toBe(1);
+  });
+
+  it("ignores short-episode ONAs and roots the series at the TV season (Rent-a-Girlfriend)", () => {
+    const shorts = media(9, { format: "ONA", episodes: 32, duration: 3, startDate: { year: 2020, month: 6, day: 1 } }, [["SEQUEL", 2], ["PARENT", 1]]);
+    const s1 = media(1, { startDate: { year: 2020, month: 7, day: 1 } }, [["SEQUEL", 2]]);
+    const s2 = media(2, { format: "ONA", duration: 24, startDate: { year: 2022, month: 7, day: 1 } }, [["PREQUEL", 1], ["SEQUEL", 3, { status: "NOT_YET_RELEASED", format: null as any }]]);
+    const out = groupSeasons([shorts, s1, s2]);
+    expect(out).toHaveLength(1);
+    expect(out[0].id).toBe("1");
+    expect(out[0].seasons).toBe(2);
+    expect(out[0].upcomingSeason?.anilistId).toBe(3);
+  });
+
   it("drops series that have not started yet", () => {
     expect(groupSeasons([media(1, { status: "NOT_YET_RELEASED" })])).toEqual([]);
   });

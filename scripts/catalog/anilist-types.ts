@@ -16,6 +16,8 @@ export interface AniMedia {
   format: AniFormat | null;
   status: AniStatus;
   episodes: number | null;
+  /** minutos por episódio */
+  duration?: number | null;
   startDate: { year: number | null; month: number | null; day: number | null };
   coverImage: { large: string | null; extraLarge?: string | null };
   genres: string[];

@@ -7,7 +7,7 @@ const QUERY = `query ($page: Int, $genres: [String]) {
       id
       title { romaji english native }
       synonyms
-      format status episodes
+      format status episodes duration
       startDate { year month day }
       coverImage { large extraLarge }
       genres
