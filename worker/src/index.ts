@@ -1,0 +1,114 @@
+// Worker NextSaga: guarda a subscrição push, Favoritos e Ajustes de cada telemóvel, e a fila de avisos retidos.
+import type { EventKind, Prefs } from "../../shared/types";
+import { EVENT_KINDS, MAX_PREFS } from "../../shared/config";
+
+export interface KV {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(opts: { prefix: string }): Promise<{ keys: { name: string }[] }>;
+}
+export interface Env { PREFS: KV; ADMIN_TOKEN: string; ALLOWED_ORIGIN: string }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function validPrefs(p: any, id: string): p is Prefs {
+  if (!p || typeof p !== "object" || p.id !== id) return false;
+  const sub = p.subscription;
+  if (!sub || typeof sub.endpoint !== "string" || !sub.endpoint.startsWith("https://") || typeof sub.keys !== "object") return false;
+  if (!Array.isArray(p.favorites) || p.favorites.length > 2000 || !p.favorites.every((f: unknown) => typeof f === "string" && f.length < 40)) return false;
+  if (!p.types || !EVENT_KINDS.every((k: EventKind) => typeof p.types[k] === "boolean")) return false;
+  if (!p.quiet || !HHMM.test(p.quiet.start) || !HHMM.test(p.quiet.end)) return false;
+  if (typeof p.tz !== "string" || p.tz.length > 64) return false;
+  return JSON.stringify(p).length < 64_000;
+}
+
+function cors(env: Env, req: Request): Record<string, string> {
+  const origin = req.headers.get("Origin");
+  return origin && origin === env.ALLOWED_ORIGIN
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", Vary: "Origin" }
+    : {};
+}
+
+const json = (data: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json", ...headers } });
+const empty = (status: number, headers: Record<string, string> = {}) => new Response(null, { status, headers });
+
+function authorized(req: Request, env: Env): boolean {
+  const h = req.headers.get("Authorization") ?? "";
+  const expected = `Bearer ${env.ADMIN_TOKEN}`;
+  if (!env.ADMIN_TOKEN || h.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < h.length; i++) diff |= h.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
+async function readBody(req: Request): Promise<unknown> {
+  try {
+    return await req.json();
+  } catch {
+    return undefined;
+  }
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const parts = url.pathname.split("/").filter(Boolean);
+    const c = cors(env, req);
+
+    if (req.method === "OPTIONS") return empty(204, c);
+
+    // Rotas públicas (a app no telemóvel)
+    if (parts[0] === "prefs" && parts.length === 2) {
+      const id = parts[1];
+      if (!UUID.test(id)) return empty(400, c);
+      if (req.method === "PUT") {
+        const body = await readBody(req);
+        if (!validPrefs(body, id)) return empty(400, c);
+        const key = `prefs:${id}`;
+        if ((await env.PREFS.get(key)) === null) {
+          const { keys } = await env.PREFS.list({ prefix: "prefs:" });
+          if (keys.length >= MAX_PREFS) return empty(429, c);
+        }
+        await env.PREFS.put(key, JSON.stringify(body));
+        return empty(204, c);
+      }
+      if (req.method === "DELETE") {
+        await env.PREFS.delete(`prefs:${id}`);
+        await env.PREFS.delete(`pending:${id}`);
+        return empty(204, c);
+      }
+      return empty(405, c);
+    }
+
+    // Rotas do processo automático
+    if (parts[0] === "admin") {
+      if (!authorized(req, env)) return empty(401);
+      if (parts[1] === "prefs" && parts.length === 2 && req.method === "GET") {
+        const { keys } = await env.PREFS.list({ prefix: "prefs:" });
+        const all = await Promise.all(keys.map((k) => env.PREFS.get(k.name)));
+        return json(all.filter((x): x is string => !!x).map((x) => JSON.parse(x)));
+      }
+      if (parts[1] === "prefs" && parts.length === 3 && req.method === "DELETE") {
+        await env.PREFS.delete(`prefs:${parts[2]}`);
+        await env.PREFS.delete(`pending:${parts[2]}`);
+        return empty(204);
+      }
+      if (parts[1] === "pending" && parts.length === 3) {
+        const key = `pending:${parts[2]}`;
+        if (req.method === "GET") return json(JSON.parse((await env.PREFS.get(key)) ?? "[]"));
+        if (req.method === "PUT") {
+          const body = await readBody(req);
+          if (!Array.isArray(body)) return empty(400);
+          if (body.length === 0) await env.PREFS.delete(key);
+          else await env.PREFS.put(key, JSON.stringify(body));
+          return empty(204);
+        }
+      }
+      return empty(404);
+    }
+    return empty(404, c);
+  },
+};

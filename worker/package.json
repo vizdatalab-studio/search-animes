@@ -1,0 +1,9 @@
+{
+  "name": "nextsaga-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

@@ -1,0 +1,12 @@
+name = "nextsaga-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Criar com: npx wrangler kv namespace create PREFS  (e colar o id aqui)
+[[kv_namespaces]]
+binding = "PREFS"
+id = "REPLACE_WITH_KV_ID"
+
+[vars]
+ALLOWED_ORIGIN = "https://nextsaga.pages.dev"
+# ADMIN_TOKEN: npx wrangler secret put ADMIN_TOKEN
