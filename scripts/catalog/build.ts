@@ -53,7 +53,6 @@ export async function buildCatalog(
   for (const g of groups) {
     const show = matches.get(g.id);
     const where = mergeWhere(show ? toWatchOptions(show) : [], tmdbCache[g.id]?.where ?? []);
-    if (where.length === 0) continue;
     series.push({ ...g, where });
   }
   series.sort((a, b) => a.title.localeCompare(b.title, "pt"));

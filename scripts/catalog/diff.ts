@@ -11,9 +11,14 @@ export function diffCatalogs(prev: Catalog | null, next: Catalog): CatalogEvent[
   for (const s of next.series) {
     const base = { seriesId: s.id, title: s.title };
     const p = before.get(s.id);
-    if (!p) {
-      events.push({ kind: "new-series", ...base });
-      continue;
+    const available = s.where.length > 0;
+    if (!p || p.where.length === 0) {
+      // "novidade em Portugal": título novo ou que passou a ter onde assistir
+      if (available) {
+        events.push({ kind: "new-series", ...base });
+        continue;
+      }
+      if (!p) continue;
     }
 
     if (!hasDub(p) && hasDub(s)) {

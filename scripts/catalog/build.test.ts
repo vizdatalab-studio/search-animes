@@ -51,12 +51,13 @@ it("uses the cache without calling the API when not refreshing", async () => {
   expect(catalog.series).toHaveLength(1);
 });
 
-it("leaves out series with nowhere to watch in Portugal", async () => {
+it("keeps series with nowhere to watch in Portugal, with an empty list", async () => {
   const { catalog } = await buildCatalog(
     { refreshAvailability: false, previous: null, cachedShows: [] },
     { fetchAnilist: async () => [ani], fetchAvailability: async () => [], apiKey: "k" },
   );
-  expect(catalog.series).toEqual([]);
+  expect(catalog.series).toHaveLength(1);
+  expect(catalog.series[0].where).toEqual([]);
 });
 
 it("adds services found only on TMDB, with language to confirm", async () => {

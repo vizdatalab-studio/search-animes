@@ -15,6 +15,14 @@ describe("diffCatalogs", () => {
     expect(diffCatalogs(cat(ser("1")), cat(ser("1"), ser("2")))).toEqual([{ kind: "new-series", seriesId: "2", title: "Anime 2" }]);
   });
 
+  it("new-series when a known title arrives at a Portuguese service", () => {
+    expect(diffCatalogs(cat(ser("1"), ser("2", { where: [] })), cat(ser("1"), ser("2", { where: [wo({ dubPtBr: true })] })))).toEqual([{ kind: "new-series", seriesId: "2", title: "Anime 2" }]);
+  });
+
+  it("no event for a new title that is unavailable in Portugal", () => {
+    expect(diffCatalogs(cat(ser("1")), cat(ser("1"), ser("2", { where: [] })))).toEqual([]);
+  });
+
   it("dub", () => {
     const prev = cat(ser("1", { where: [wo({ dubPtBr: null })] }));
     const next = cat(ser("1", { where: [wo({ dubPtBr: true })] }));
