@@ -3,7 +3,7 @@
 App instalável (PWA) para saber **onde assistir animes em Portugal**, com temporadas, episódios, dublagem pt-BR e legendas PT, Favoritos, Já vi e notificações. Interface em português do Brasil. Começa em Romance; outros géneros são só configuração (`shared/config.ts → GENRES`).
 
 ## Como funciona
-- **GitHub Actions** (`update.yml`, de 3 em 3 horas): busca os animes na AniList, a disponibilidade em Portugal na Streaming Availability e na TMDB (JustWatch, 1 vez por dia, às 03:00 UTC), monta `catalog.json`, calcula novidades, publica a app no **Cloudflare Pages** e envia notificações.
+- **GitHub Actions** (`update.yml`, 1 vez por semana ao sábado de manhã, ou à mão em Actions → "Atualizar catálogo e publicar" → Run workflow): busca os animes na AniList, a disponibilidade em Portugal na Streaming Availability e na TMDB (JustWatch), monta `catalog.json`, calcula novidades, publica a app no **Cloudflare Pages** e envia notificações.
 - **Cloudflare Pages Function** (`app/functions/api`, código em `worker/src`) guarda, num KV, a subscrição de notificações, Favoritos e Ajustes de cada telemóvel.
 - Nada de sites piratas nem scraping: só AniList, Streaming Availability e TMDB.
 
